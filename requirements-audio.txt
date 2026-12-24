@@ -1,6 +1,7 @@
-# needed only for MP3/WAV, Python 3.10 or 3.11
+# for MP3 and WAV, Python 3.10 or 3.11
 -r requirements.txt
-demucs
-basic-pitch
-librosa
+numpy==1.26.4
+demucs==4.1.0
+basic-pitch==0.4.0
+librosa==0.11.0
 setuptools<81
