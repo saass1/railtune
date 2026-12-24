@@ -1,0 +1,6 @@
+# needed only for MP3/WAV, Python 3.10 or 3.11
+-r requirements.txt
+demucs
+basic-pitch
+librosa
+setuptools<81

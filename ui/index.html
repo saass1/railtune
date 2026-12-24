@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__APP__</title>
+<style>
+:root {
+  --stone: #c8cbc9; --stone-hi: #f2f4f3; --stone-lo: #7d8280; --slot: #a9aeac;
+  --ink: #22282a; --soft: #485053;
+  --grass: #5f8f3f; --plank: #6f4630;
+  --red: #b0261c; --red-hi: #d9594d; --red-lo: #6d130c;
+  --font: Bahnschrift, "DIN Alternate", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: #8d9491; color: var(--ink); font: 15px/1.45 var(--font); display: flex; flex-direction: column; }
+button, input, select { font: inherit; color: inherit; }
+h1, h2, p { margin: 0; }
+h2 { font-size: 18px; font-weight: 600; }
+[hidden] { display: none !important; }
+
+/* Raised like an inventory window; pressed controls sink. */
+.raised { background: var(--stone); border: 2px solid; border-color: var(--stone-hi) var(--stone-lo) var(--stone-lo) var(--stone-hi); }
+.btn { padding: 7px 14px; cursor: pointer; background: var(--stone); border: 2px solid; border-color: var(--stone-hi) var(--stone-lo) var(--stone-lo) var(--stone-hi); }
+.btn:hover:not(:disabled) { background: #d9dcda; }
+.btn:active:not(:disabled), .btn[aria-pressed="true"], .seg input:checked + span { border-color: var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo); }
+.btn:disabled { color: #6b7270; cursor: default; }
+.btn.main { background: var(--red); color: #fff; border-color: var(--red-hi) var(--red-lo) var(--red-lo) var(--red-hi); font-weight: 600; padding: 10px 22px; }
+.btn.main:hover:not(:disabled) { background: #c02d22; }
+.btn.main:disabled { background: #9a6d69; color: #f3e9e8; border-color: #b18d8a #7a504c #7a504c #b18d8a; }
+:focus-visible { outline: 3px solid #1d4f91; outline-offset: 2px; }
+input[type=text], select { background: #eef0ef; border: 2px solid; border-color: var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo); padding: 6px 8px; min-width: 0; }
+
+header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--stone); border-bottom: 2px solid var(--stone-lo); }
+header h1 { font-size: 21px; font-weight: 700; margin-right: auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+#signature { display: flex; align-items: center; gap: 7px; color: var(--soft); font-size: 14px; white-space: nowrap; }
+
+/* The world from above */
+.stage { position: relative; background: var(--grass); height: 38vh; min-height: 250px; flex: none; }
+.stage canvas { display: block; width: 100%; height: 100%; }
+.over { position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; }
+.sheet { padding: 22px 26px; width: min(560px, 100%); }
+.sheet h2 { font-size: 24px; margin-bottom: 6px; }
+.sheet .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; align-items: center; }
+.sheet .demos { margin-top: 14px; color: var(--soft); }
+.link { background: none; border: 0; padding: 2px 0; margin-left: 10px; text-decoration: underline; cursor: pointer; color: var(--ink); }
+.dragging .sheet { background: #dfe8d8; }
+.bar { height: 14px; background: var(--slot); border: 2px solid; border-color: var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo); margin-top: 14px; }
+.bar i { display: block; height: 100%; background: var(--red); width: 0; transition: width .6s; }
+
+.transport { display: flex; align-items: center; gap: 12px; padding: 8px 18px; background: var(--plank); color: #fff; flex: none; }
+.transport .btn { color: var(--ink); min-width: 92px; }
+.transport canvas { flex: 1; min-width: 0; height: 52px; cursor: pointer; background: #52331f; }
+.transport .time { min-width: 92px; text-align: right; font-variant-numeric: tabular-nums; }
+
+main { flex: 1; min-height: 0; overflow: auto; padding: 16px 18px 20px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1.75fr) minmax(250px, 1fr) minmax(270px, 1.05fr); align-items: start; }
+.panel { padding: 14px 16px 16px; }
+.panel + .panel { margin-top: 16px; }
+.hint { color: var(--soft); font-size: 14px; }
+.part { display: grid; grid-template-columns: 28px minmax(84px, 1fr) minmax(130px, 1.15fr) minmax(112px, .9fr) minmax(64px, .6fr); gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid #aab0ad; }
+.part:first-of-type { border-top: 0; }
+.part.head { color: var(--soft); font-size: 14px; padding: 6px 0 2px; }
+.part.off > :not(:first-child) { opacity: .45; }
+.part .name { min-width: 0; }
+.part .name b { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.part .name span { font-size: 13px; color: var(--soft); }
+.part select { width: 100%; padding: 6px 2px; }
+input[type=range] { width: 100%; accent-color: var(--red); }
+input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--red); margin: 0; }
+.field { margin-top: 13px; }
+.field > label, .field > .label { display: block; margin-bottom: 4px; }
+.seg { display: flex; border: 0; padding: 0; margin: 0; }
+.seg label { flex: 1; position: relative; }
+.seg input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.seg span { display: block; text-align: center; padding: 6px 4px; background: #b7bcba; border: 2px solid; border-color: var(--stone-hi) var(--stone-lo) var(--stone-lo) var(--stone-hi); }
+.seg input:checked + span { background: #eef0ef; font-weight: 600; }
+.seg input:focus-visible + span { outline: 3px solid #1d4f91; outline-offset: 1px; position: relative; z-index: 1; }
+.pair { display: flex; gap: 8px; }
+.pair input { flex: 1; }
+.check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+details { margin-top: 14px; }
+summary { cursor: pointer; }
+.note { margin-top: 12px; padding: 10px 12px; background: #eef0ef; border-left: 5px solid var(--red); overflow-wrap: anywhere; }
+.note.good { border-left-color: var(--grass); }
+.note .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.note ol { margin: 6px 0 0; padding-left: 20px; }
+#make, #svMake { width: 100%; margin-top: 16px; font-size: 18px; }
+.ranged { display: block; margin-top: 8px; }
+#survival { grid-column: 1 / -1; order: -1; margin: 0; }
+.survey { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr); gap: 18px; margin-top: 12px; }
+.tools, .tools form, .xyz { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tools { margin-bottom: 8px; } .tools form { margin-left: auto; } .tools input { width: 84px; } #svWorld { max-width: 230px; }
+.xyz label { flex: 1; display: flex; gap: 5px; align-items: center; } .xyz input { min-width: 0; width: 100%; }
+.map { position: relative; height: 430px; background: #2f3536; border: 2px solid; border-color: var(--stone-lo) var(--stone-hi) var(--stone-hi) var(--stone-lo); }
+.map canvas { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; image-rendering: pixelated; }
+#where { position: absolute; left: 0; bottom: 0; padding: 3px 8px; background: #22282acc; color: #fff; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sv .stage { height: 26vh; min-height: 180px; }
+.compact .part .level, .compact .part.head span:last-child { visibility: hidden; }
+@media (max-width: 860px) { .survey { grid-template-columns: minmax(0, 1fr); } .tools form { margin-left: 0; } .map { height: 320px; } }
+@media (max-width: 1100px) and (min-width: 861px) { main { grid-template-columns: 1fr 1fr; } main > section { grid-column: 1 / -1; } }
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+  body { height: auto; }
+  .part { grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr); }
+  .part.head { display: none; }
+  .part .role, .part .level { grid-column: span 1; }
+  .part .role { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">__APP__</h1>
+  <span id="signature" aria-label="__APP__"><svg viewBox="0 0 9 10" width="16" height="18" aria-hidden="true" shape-rendering="crispEdges"><path fill="#b0261c" d="M3 0h6v2H5v5H3zM0 6h5v4H0z"/></svg>__APP__</span>
+  <button class="btn" id="open" hidden data-t="openOther"></button>
+  <select id="lang" aria-label="Language"></select>
+</header>
+<section class="stage" id="stage">
+  <canvas id="world" role="img"></canvas>
+  <div class="over" id="welcome">
+    <div class="sheet raised">
+      <h2 data-t="dropTitle"></h2>
+      <p data-t="dropText"></p>
+      <div class="row"><button class="btn main" id="pick" data-t="pick"></button></div>
+      <p class="demos"><span data-t="tryDemo"></span><button class="link" data-demo="ode">Ode to Joy</button><button class="link" data-demo="twinkle">Twinkle Twinkle</button><button class="link" data-demo="elise">Für Elise</button></p>
+      <div class="note" id="openError" role="alert" hidden></div>
+    </div>
+  </div>
+  <div class="over" id="working" hidden>
+    <div class="sheet raised" aria-live="polite">
+      <h2 id="stageName"></h2>
+      <p class="hint" id="stageHint"></p>
+      <div class="bar"><i id="progress"></i></div>
+      <div class="row"><button class="btn" id="cancel" data-t="cancel"></button><span class="hint" id="elapsed"></span></div>
+    </div>
+  </div>
+</section>
+<div class="transport" id="transport" hidden>
+  <button class="btn" id="play"></button>
+  <canvas id="overview" role="slider" tabindex="0" aria-valuemin="0"></canvas>
+  <span class="time" id="time"></span>
+</div>
+<main id="controls" hidden>
+  <section class="panel raised">
+    <h2 data-t="parts"></h2>
+    <p class="hint" data-t="partsHint"></p>
+    <div id="partList"></div>
+  </section>
+  <div>
+    <section class="panel raised">
+      <h2 data-t="arrangement"></h2>
+      <div class="field"><span class="label" data-t="excerpt"></span><fieldset class="seg" id="cut"></fieldset>
+        <div id="cutRange" hidden>
+          <label for="start" class="ranged"><span data-t="from"></span>: <output id="startOut"></output></label><input type="range" id="start" min="0" step="1">
+          <label for="end" class="ranged"><span data-t="to"></span>: <output id="endOut"></output></label><input type="range" id="end" min="0" step="1">
+        </div></div>
+      <div class="field" id="dirField" hidden><span class="label" data-t="grow"></span><fieldset class="seg" id="dir"></fieldset>
+        <fieldset class="seg" id="turn" style="margin-top:8px"></fieldset></div>
+      <div class="field" id="heightField" hidden><label for="height"><span data-t="maxHeight"></span>: <output id="heightOut"></output></label><input type="range" id="height" min="10" max="64" step="3"></div>
+      <div class="field" id="styleField"><span class="label" data-t="style"></span>
+        <fieldset class="seg" id="style"></fieldset><p class="hint" id="styleHint"></p></div>
+      <div class="field"><span class="label" data-t="drums"></span><fieldset class="seg" id="drums"></fieldset></div>
+      <div class="field" id="chordField"><span class="label" data-t="backing"></span><fieldset class="seg" id="chords"></fieldset></div>
+      <div class="field"><label for="speed"><span data-t="speed"></span>: <output id="speedOut"></output></label><input type="range" id="speed" min="0.6" max="1.4" step="0.05" value="1"></div>
+      <div class="field"><label for="transpose"><span data-t="transpose"></span>: <output id="transposeOut"></output></label><input type="range" id="transpose" min="-12" max="12" step="1" value="0"></div>
+    </section>
+  </div>
+  <div>
+    <section class="panel raised">
+      <h2 data-t="worldTitle"></h2>
+      <div class="field"><span class="label" data-t="ride"></span><fieldset class="seg" id="mode"></fieldset></div>
+      <div class="field" id="whereField" hidden><span class="label" data-t="whereTo"></span><fieldset class="seg" id="flat"></fieldset></div>
+      <div id="newWorld">
+      <div class="field"><label for="name" data-t="worldName"></label><input type="text" id="name" maxlength="80" style="width:100%"></div>
+      <div class="field"><label for="out" data-t="saves"></label><div class="pair"><input type="text" id="out" spellcheck="false"><button class="btn" id="folder" data-t="choose"></button></div></div>
+      <details><summary data-t="alsoSave"></summary>
+        <label class="check"><input type="checkbox" id="schem"><span data-t="schem"></span></label>
+        <label class="check"><input type="checkbox" id="nbs"><span data-t="nbs"></span></label>
+      </details>
+      <p class="hint" id="facts" style="margin-top:12px"></p>
+      <button class="btn main" id="make" data-t="make"></button>
+      <div class="note" id="result" role="status" hidden></div>
+      </div>
+    </section>
+  </div>
+  <section class="panel raised" id="survival" hidden>
+    <h2 data-t="svTitle"></h2>
+    <p class="hint" data-t="svHint"></p>
+    <div class="survey">
+      <div>
+        <div class="tools">
+          <select id="svWorld"></select>
+          <button class="btn" id="svRefresh" data-t="refresh"></button>
+          <form id="svGo"><span data-t="goTo"></span> <label>X <input type="number" id="goX" required></label> <label>Z <input type="number" id="goZ" required></label> <button class="btn" data-t="go"></button></form>
+        </div>
+        <div class="map"><canvas id="map" tabindex="0"></canvas><span id="where"></span></div>
+        <p class="hint" data-t="refreshHint"></p>
+      </div>
+      <div>
+        <p class="hint" id="svSize"></p>
+        <div class="field"><span class="label" data-t="corner"></span>
+          <div class="xyz"><label>X <input type="number" id="svX"></label><label>Y <input type="number" id="svY"></label><label>Z <input type="number" id="svZ"></label></div>
+          <div class="pair" style="margin-top:8px"><button class="btn" id="svGround" data-t="onGround"></button><button class="btn" id="svBelow" data-t="below"></button></div></div>
+        <div class="note" id="svText" role="status"></div>
+        <p class="hint" style="margin-top:12px" data-t="svWarn"></p>
+        <button class="btn main" id="svMake" data-t="svInstall" disabled></button>
+        <div class="note" id="svResult" role="status" hidden></div>
+      </div>
+    </div>
+  </section>
+</main>
+<input type="file" id="file" accept=".mid,.midi,.nbs,.mp3,.wav,.flac,.ogg,.m4a" hidden>
+<audio id="audio"></audio>
+<script>
+"use strict";
+/*LANGS*/
+const KEY = "__KEY__";
+const $ = id => document.getElementById(id);
+const TEXT = {
+ tr: { other: "English", openOther: "Başka şarkı aç", dropTitle: "Bir şarkı bırak", dropText: "MIDI ve Note Block Studio dosyaları hemen açılır. MP3 ve WAV'da önce notalar çıkarılır; bu birkaç dakika sürer.",
+  pick: "Dosya seç", tryDemo: "Ya da dene:", cancel: "Vazgeç", parts: "Partiler", partsHint: "Her partinin çalgısını, görevini ve sesini değiştir; sonucu hemen dinle.",
+  hInst: "Çalgı", hRole: "Görev", hLevel: "Ses", hName: "Parti", arrangement: "Düzenleme", style: "Tını", plain: "Sade", balanced: "Dengeli", rich: "Zengin",
+  plainHint: "Her nota bir kez çalar.", balancedHint: "Uzun notalar sönerek sürer; seyrek ezgiye hafif bir ikinci çalgı eşlik eder.", richHint: "Ezgi her zaman ikinci bir çalgıyla dolgunlaşır.",
+  drums: "Davul", full: "Olduğu gibi", soft: "Yumuşak", off: "Kapalı", backing: "Nota kalabalığı", chordsOn: "Sade", chordsOff: "Bütün notalar",
+  speed: "Hız", transpose: "Ton", semis: "yarım ton", original: "özgün", worldTitle: "Minecraft dünyası", ride: "Nasıl dinleyeceksin", cart: "Vagonla", walk: "Yürüyerek",
+  worldName: "Dünya adı", saves: "Kayıt klasörü (saves)", choose: "Seç", alsoSave: "Başka biçimlerde de kaydet", schem: "WorldEdit şeması (.schem)", nbs: "Note Block Studio (.nbs)",
+  make: "Dünyayı oluştur", making: "Dünya yazılıyor…", play: "Dinle", stop: "Duraklat", preparing: "Hazırlanıyor…", auto: "Otomatik", oto: "Oto", nNotes: n => n + " nota",
+  drumPart: "Davul", facts: m => `${m.blocks} nota bloğu, ${m.size[0]} × ${m.size[1]} blokluk alan.` + (m.dropped ? ` Sığmayan ${m.dropped} nota atlandı.` : "") + (m.problems ? ` Devre denetimi ${m.problems} sorun buldu; bazı notalar yanlış anda çalabilir.` : ""),
+  tempo: s => Math.abs(s - 1) > .015 ? ` Vuruşlar redstone adımlarına tam otursun diye tempo %${Math.abs(Math.round((s - 1) * 100))} ${s < 1 ? "yavaşladı" : "hızlandı"}.` : "",
+  doneTitle: n => `"${n}" hazır.`, doneCart: ["Minecraft'ta dünyayı aç.", "Vagona sağ tıkla ve bin.", "Yanındaki taş düğmeye bas."], doneWalk: ["Minecraft'ta dünyayı aç.", "Taş düğmeye bas ve hat boyunca yürü."],
+  reveal: "Klasörü göster", existsText: n => `"${n}" adında bir dünya zaten var. Üzerine yazarsan o dünya silinir.`, newName: n => `"${n}" adıyla kaydet`, replace: "Üzerine yaz",
+  synth: "Minecraft sesleri bu bilgisayarda bulunamadı; ön dinleme benzer seslerle çalıyor.", minutes: s => `${Math.floor(s / 60)} dk ${String(Math.floor(s % 60)).padStart(2, "0")} sn geçti`,
+  stages: { check: ["Araçlar denetleniyor", ""], split: ["Çalgılar ayrılıyor", "En uzun adım bu. İlk kullanımda model de indirilir."], notes: ["Notalar yazılıyor", "Vokal, bas, davul ve diğer partiler tek tek dinleniyor."], rhythm: ["Ritim inceleniyor", ""], join: ["Partiler birleştiriliyor", ""] },
+  roles: { vokal: "Vokal", melodi: "Ezgi", eslik: "Eşlik", bas: "Bas" },
+  inst: { harp: "Arp", bass: "Kontrbas", guitar: "Gitar", flute: "Flüt", bell: "Çan", chime: "Cam çan", xylophone: "Ksilofon", iron_xylophone: "Vibrafon", cow_bell: "İnek çanı", didgeridoo: "Didgeridoo", bit: "Bit", banjo: "Banjo", pling: "Elektro piyano" },
+  gm: ["Piyano", "Çan ve metalofon", "Org", "Gitar", "Bas", "Yaylılar", "Topluluk", "Bakır üflemeli", "Kamışlı üflemeli", "Flüt", "Synth ezgi", "Synth pad", "Efekt", "Yöresel", "Vurmalı", "Ses efekti"],
+  names: { "Diger enstrumanlar": "Diğer çalgılar", "Vokal melodisi": "Vokal" },
+  errors: { cancelled: "Dönüştürme durduruldu.", unreadable: "Bu dosya okunamadı. Başka bir MIDI ya da NBS dosyası dene.", format: "Bu dosya türü açılamıyor. MIDI, NBS, MP3, WAV, FLAC, OGG veya M4A seç.", empty: "Dosyada çalınacak nota yok.", busy: "Şu an başka bir şarkı işleniyor. Bitmesini bekle ya da vazgeç.", tools: "MP3 için gereken Demucs ve Basic Pitch bulunamadı. README'deki kurulum adımlarını uygula ya da bir MIDI dosyası aç.", transcribe: "Notalar çıkarılamadı.", silent: "Çalınacak nota kalmadı. En az bir partiyi aç.", noname: "Dünyaya bir ad yaz.", nofolder: "Kayıt klasörü bulunamadı. Minecraft'ın saves klasörünü seç.", inuse: "Bu dünya şu an Minecraft'ta açık. Dünyadan çıkıp yeniden dene.", write: "Dünya yazılamadı.", toolarge: "Dosya çok büyük. 300 MB'tan küçük bir dosya seç.", offline: "Uygulama kapanmış. Railtune'i yeniden başlat.", internal: "Beklenmeyen bir hata oldu." } },
+ en: { other: "Türkçe", openOther: "Open another song", dropTitle: "Drop a song here", dropText: "MIDI and Note Block Studio files open right away. MP3 and WAV are turned into notes first, which takes a few minutes.",
+  pick: "Choose a file", tryDemo: "Or try:", cancel: "Cancel", parts: "Parts", partsHint: "Change each part's instrument, role and volume, then listen straight away.",
+  hInst: "Instrument", hRole: "Role", hLevel: "Volume", hName: "Part", arrangement: "Arrangement", style: "Sound", plain: "Plain", balanced: "Balanced", rich: "Rich",
+  plainHint: "Every note plays once.", balancedHint: "Long notes fade out gently, and a sparse tune gets a quiet second instrument.", richHint: "A second instrument always fills out the tune.",
+  drums: "Drums", full: "As written", soft: "Soft", off: "Off", backing: "How many notes", chordsOn: "Simple", chordsOff: "Every note",
+  speed: "Speed", transpose: "Key", semis: "semitones", original: "original", worldTitle: "Minecraft world", ride: "How you will listen", cart: "By minecart", walk: "On foot",
+  worldName: "World name", saves: "Saves folder", choose: "Choose", alsoSave: "Save other formats too", schem: "WorldEdit schematic (.schem)", nbs: "Note Block Studio (.nbs)",
+  make: "Create world", making: "Writing the world…", play: "Listen", stop: "Pause", preparing: "Preparing…", auto: "Automatic", oto: "Auto", nNotes: n => n + " notes",
+  drumPart: "Drums", facts: m => `${m.blocks} note blocks over ${m.size[0]} × ${m.size[1]} blocks.` + (m.dropped ? ` ${m.dropped} notes did not fit and were left out.` : "") + (m.problems ? ` The circuit check found ${m.problems} problems; some notes may play at the wrong time.` : ""),
+  tempo: s => Math.abs(s - 1) > .015 ? ` The tempo is ${Math.abs(Math.round((s - 1) * 100))}% ${s < 1 ? "slower" : "faster"} so that beats land exactly on redstone ticks.` : "",
+  doneTitle: n => `"${n}" is ready.`, doneCart: ["Open the world in Minecraft.", "Right-click the minecart to get in.", "Press the stone button beside you."], doneWalk: ["Open the world in Minecraft.", "Press the stone button and walk along the line."],
+  reveal: "Show folder", existsText: n => `A world named "${n}" already exists. Replacing it deletes that world.`, newName: n => `Save as "${n}"`, replace: "Replace it",
+  synth: "Minecraft's sounds were not found on this computer, so the preview uses similar ones.", minutes: s => `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, "0")} s so far`,
+  stages: { check: ["Checking the tools", ""], split: ["Separating the instruments", "This is the longest step. The first run also downloads a model."], notes: ["Writing down the notes", "Vocals, bass, drums and the other parts are heard one by one."], rhythm: ["Studying the rhythm", ""], join: ["Putting the parts together", ""] },
+  roles: { vokal: "Vocal", melodi: "Tune", eslik: "Backing", bas: "Bass" },
+  inst: { harp: "Harp", bass: "Double bass", guitar: "Guitar", flute: "Flute", bell: "Bell", chime: "Chime", xylophone: "Xylophone", iron_xylophone: "Vibraphone", cow_bell: "Cowbell", didgeridoo: "Didgeridoo", bit: "Bit", banjo: "Banjo", pling: "Electric piano" },
+  gm: ["Piano", "Bells and mallets", "Organ", "Guitar", "Bass", "Strings", "Ensemble", "Brass", "Reeds", "Flutes", "Synth lead", "Synth pad", "Effects", "World", "Percussion", "Sound effects"],
+  names: { "Vokal melodisi": "Vocals", "Bas": "Bass", "Davul": "Drums", "Gitar": "Guitar", "Piyano": "Piano", "Diger enstrumanlar": "Other instruments" },
+  errors: { cancelled: "Conversion stopped.", unreadable: "This file could not be read. Try another MIDI or NBS file.", format: "This file type cannot be opened. Choose MIDI, NBS, MP3, WAV, FLAC, OGG or M4A.", empty: "There are no notes to play in this file.", busy: "Another song is being processed. Wait for it to finish or cancel it.", tools: "Demucs and Basic Pitch, which MP3 needs, were not found. Follow the setup steps in the README or open a MIDI file.", transcribe: "The notes could not be extracted.", silent: "No notes are left to play. Turn on at least one part.", noname: "Give the world a name.", nofolder: "The saves folder was not found. Choose Minecraft's saves folder.", inuse: "This world is open in Minecraft. Leave the world and try again.", write: "The world could not be written.", toolarge: "The file is too large. Choose one under 300 MB.", offline: "The app has closed. Start Railtune again.", internal: "Something unexpected went wrong." } }
+};
+let lang = navigator.language.slice(0, 2);
+for (const k in NEW) { Object.assign(TEXT[k], NEW[k]); Object.assign(TEXT[k].errors, NEW_ERRORS[k]); }
+Object.assign(TEXT, MORE);
+if (!TEXT[lang]) lang = "en";
+const texts = () => ({ ...TEXT.en, ...TEXT[lang], errors: { ...TEXT.en.errors, ...TEXT[lang].errors } });
+let T = texts();
+let model = null, set = fresh(), audioRev = -1, shownWorld = null, timer = 0, polling = 0, arranging = 0;
+function fresh() { return { style: null, drums: null, chords: false, speed: 1, transpose: 0, mode: "cart", flat: false, dir: "up", turn: 0, cut: false, start: 0, end: 0, height: 24, parts: {} }; }
+
+async function api(path, body, headers = {}) {
+  let r;
+  try { r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "X-Key": KEY, ...headers }, body: body instanceof Blob ? body : body === undefined ? undefined : JSON.stringify(body) }); }
+  catch { throw { code: "offline" }; }
+  if (path === "/api/audio" && r.ok) return r;
+  const data = await r.json();
+  if (!r.ok) throw data.error;
+  return data;
+}
+let prefs = {};
+const keep = (k, v) => { prefs[k] = v; api("/api/prefs", prefs).catch(() => {}); };
+const explain = e => (T.errors[e.code] || T.errors.internal) + (["transcribe", "write", "internal"].includes(e.code) && e.detail ? " " + e.detail : "");
+
+/* ---------- opening ---------- */
+function openError(e) { $("openError").hidden = !e; if (e) { $("openError").textContent = explain(e); show("welcome"); } }
+function show(which) {
+  $("welcome").hidden = which !== "welcome"; $("working").hidden = which !== "working";
+  const ready = which === "ready";
+  $("transport").hidden = $("controls").hidden = !ready; $("open").hidden = which === "working" || (which === "welcome" && !model);
+}
+async function opened(promise) {
+  pause(); openError(null);
+  try {
+    const r = await promise;
+    if (r.ready) await loaded(); else { show("working"); poll(); }
+  } catch (e) { openError(e); }
+}
+function openFile(f) { if (f) opened(api("/api/open", f, { "X-Name": encodeURIComponent(f.name) })); }
+async function loaded() {
+  set = fresh(); set.mode = prefs.mode || "cart";
+  await arrange(true);
+  if (model) $("name").value = model.title;
+}
+async function poll() {
+  clearTimeout(polling);
+  let s;
+  try { s = await api("/api/status"); } catch (e) { openError(e); return; }
+  if (!s.job.running) { if (s.job.error) openError(s.job.error); else loaded(); return; }
+  const [name, hint] = T.stages[s.job.stage] || T.stages.check;
+  $("stageName").textContent = name; $("stageHint").textContent = hint; $("elapsed").textContent = T.minutes(s.job.elapsed);
+  const heard = s.job.log.filter(l => l.startsWith("2/3")).length;
+  $("progress").style.width = ({ check: 3, split: 12, notes: 45 + heard * 7, rhythm: 90, join: 96 }[s.job.stage] || 3) + "%";
+  polling = setTimeout(poll, 1000);
+}
+
+/* ---------- arranging ---------- */
+async function arrange(first) {
+  const mine = ++arranging;
+  try {
+    const m = await api("/api/arrange", { ...set, start: set.cut ? set.start : 0, end: set.cut ? set.end : 0 });
+    if (mine !== arranging) return;
+    model = m;
+    if (set.style === null) set.style = m.audio ? "plain" : "balanced";
+    if (set.drums === null) set.drums = m.audio ? "soft" : "full";
+    if (first) { audio.currentTime = 0; $("result").hidden = true; }
+    if (!set.end) set.end = Math.round(m.length);
+    show("ready"); render(); layoutWorld(); place();
+    if (playing) play(audio.currentTime);
+  } catch (e) {
+    if (mine !== arranging) return;
+    if (first) { openError(e); return; }
+    message(explain(e));
+  }
+}
+function changed() { clearTimeout(timer); timer = setTimeout(() => arrange(false), 220); }
+
+function segment(id, key, options) {
+  const box = $(id); box.replaceChildren(...options.map(([value, label]) => {
+    const l = document.createElement("label"), i = document.createElement("input"), s = document.createElement("span");
+    i.type = "radio"; i.name = id; i.checked = set[key] === value; s.textContent = label;
+    i.onchange = () => { set[key] = value; if (key === "mode") keep("mode", value); hints(); if (key === "cut") $("cutRange").hidden = !value; changed(); };
+    l.append(i, s); return l;
+  }));
+}
+function hints() {
+  $("styleHint").textContent = T[set.style + "Hint"];
+  $("speedOut").textContent = set.speed === 1 ? T.original : "%" + Math.round(set.speed * 100);
+  $("startOut").textContent = clock(set.start); $("endOut").textContent = clock(set.end); $("heightOut").textContent = set.height;
+  $("transposeOut").textContent = set.transpose ? (set.transpose > 0 ? "+" : "") + set.transpose + " " + T.semis : T.original;
+}
+function select(options, value, label, on) {
+  const s = document.createElement("select"); s.setAttribute("aria-label", label);
+  for (const [v, t] of options) s.add(new Option(t, v, false, v === value));
+  s.onchange = () => on(s.value); return s;
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function partName(p) {
+  if (p.name) return T.names[p.name] || p.name;
+  return p.drum ? T.drumPart : T.gm[Math.min(15, p.program >> 3)];
+}
+function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-t]").forEach(e => { e.textContent = T[e.dataset.t]; });
+  $("title").textContent = model ? model.title : "__APP__";
+  $("play").textContent = playing ? T.stop : T.play;
+  if (!model) return;
+  const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+  const head = el("div", "part head"); head.append(el("span"), el("span", "", T.hName), el("span", "", T.hInst), el("span", "", T.hRole), el("span", "", T.hLevel));
+  $("partList").replaceChildren(head, ...model.parts.map(p => {
+    const s = set.parts[p.ch] || (set.parts[p.ch] = { on: true, level: 1 }), row = el("div", "part" + (s.on ? "" : " off")), name = partName(p);
+    const on = el("input"); on.type = "checkbox"; on.checked = s.on; on.setAttribute("aria-label", name); on.dataset.k = "on" + p.ch;
+    on.onchange = () => { s.on = on.checked; row.classList.toggle("off", !s.on); changed(); };
+    const who = el("div", "name"); who.append(el("b", "", name), el("span", "", T.nNotes(p.notes)));
+    const auto = T.inst[p.auto] ? `${T.oto}: ${T.inst[p.auto]}` : T.auto;
+    const inst = p.drum || p.fixed ? el("span") : select([["", auto], ...Object.entries(T.inst)], s.inst || "", name + ": " + T.hInst, v => { s.inst = v || undefined; changed(); });
+    const role = p.drum ? el("span") : select([["", T.auto], ...Object.entries(T.roles)], s.role || "", name + ": " + T.hRole, v => { s.role = v || undefined; changed(); });
+    role.classList.add("role"); inst.dataset.k = "i" + p.ch; role.dataset.k = "r" + p.ch;
+    const lv = el("input", "level"); lv.type = "range"; lv.min = .2; lv.max = 1.6; lv.step = .1; lv.value = s.level; lv.setAttribute("aria-label", name + ": " + T.hLevel); lv.dataset.k = "l" + p.ch;
+    lv.oninput = () => { s.level = +lv.value; changed(); };
+    row.append(on, who, inst, role, lv); return row;
+  }));
+  if (focus) document.querySelector(`[data-k="${focus}"]`)?.focus();
+  segment("style", "style", ["plain", "balanced", "rich"].map(k => [k, T[k]]));
+  segment("drums", "drums", ["full", "soft", "off"].map(k => [k, T[k]]));
+  segment("cut", "cut", [[false, T.whole], [true, T.some]]);
+  $("cutRange").hidden = !set.cut;
+  for (const id of ["start", "end"]) { $(id).max = Math.round(model.length); $(id).value = set[id]; }
+  const compact = model.mode === "compact", mine = compact && !set.flat;
+  document.body.classList.toggle("sv", mine); document.body.classList.toggle("compact", compact);
+  $("survival").hidden = !mine; $("newWorld").hidden = mine; $("whereField").hidden = $("dirField").hidden = $("heightField").hidden = !compact;
+  segment("dir", "dir", [["up", T.up], ["forward", T.forward]]);
+  segment("turn", "turn", [2, 3, 0, 1].map(k => [k, T.compass[k]])); $("turn").hidden = set.dir !== "forward" || set.flat;
+  segment("flat", "flat", [[false, T.myWorld], [true, T.flatWorld]]);
+  $("styleField").hidden = compact; $("height").value = set.height;
+  if (mine) openSurvival();
+  segment("chords", "chords", [[false, T.chordsOff], [true, T.chordsOn]]);
+  segment("mode", "mode", [["cart", T.cart], ["walk", T.walk], ["compact", T.survival]]);
+  $("chordField").hidden = !model.audio; $("speed").value = set.speed; $("transpose").value = set.transpose; hints();
+  const far = compact && Math.max(model.size[0], model.size[2]) > 48 ? " " + T.farWalk : "";
+  $("facts").textContent = T.facts(model) + far + T.tempo(model.speed / set.speed);
+  if (shownWorld) finished(shownWorld);
+}
+$("speed").oninput = e => { set.speed = +e.target.value; hints(); changed(); };
+$("transpose").oninput = e => { set.transpose = +e.target.value; hints(); changed(); };
+
+$("start").oninput = e => { set.start = Math.min(+e.target.value, set.end - 3); hints(); changed(); };
+$("end").oninput = e => { set.end = Math.max(+e.target.value, set.start + 3); hints(); changed(); };
+$("height").oninput = e => { set.height = +e.target.value; hints(); changed(); };
+
+/* ---------- listening ---------- */
+const audio = $("audio");
+let playing = false, url = null;
+async function play(at) {
+  if (!model) return;
+  playing = true; $("play").textContent = T.stop;
+  if (audioRev !== model.rev) {
+    const rev = model.rev; $("play").textContent = T.preparing;
+    try {
+      const r = await api("/api/audio"), blob = await r.blob();
+      if (rev !== model.rev) return;              // a newer arrangement is on its way
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(blob); audio.src = url; audioRev = rev;
+      if (r.headers.get("X-Real-Sounds") === "0") message(T.synth);
+      await new Promise(ok => { audio.onloadedmetadata = ok; });
+    } catch (e) { pause(); message(explain(e)); return; }
+    if (at !== undefined) audio.currentTime = Math.min(at, audio.duration || 0);
+    if (!playing) return;
+    $("play").textContent = T.stop;
+  }
+  audio.play().catch(pause); requestAnimationFrame(draw);
+}
+function pause() { playing = false; audio.pause(); $("play").textContent = T.play; }
+audio.onended = () => { pause(); audio.currentTime = 0; draw(); };
+$("play").onclick = () => playing ? pause() : play(audioRev === (model && model.rev) ? undefined : want);
+let want = 0;
+function seek(t) { want = Math.max(0, Math.min(t, model.duration)); if (audioRev === model.rev) audio.currentTime = want; draw(); }
+const now = () => audioRev === (model && model.rev) ? audio.currentTime : want;
+audio.ontimeupdate = () => { want = audio.currentTime; };
+
+/* ---------- the world from above ---------- */
+const world = $("world"), wx = world.getContext("2d"), over = $("overview"), ox = over.getContext("2d");
+const PARTICLE = Array.from({ length: 25 }, (_, n) => "rgb(" + [0, 1 / 3, 2 / 3].map(o => Math.round(255 * Math.max(0, Math.sin((n / 24 + o) * 2 * Math.PI) * .65 + .35))).join() + ")");
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+let strip = null, cellNotes = null;
+function fit(c, ctx) { const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } ctx.setTransform(r, 0, 0, r, 0, 0); return [w, h]; }
+const cartX = t => Math.max(0, (t * 10 + model.zero - 2) * .8);
+function layoutWorld() { strip = null; draw(); }
+function drawOverview(w, h, t) {
+  if (!strip || strip.width !== over.width) {
+    strip = document.createElement("canvas"); strip.width = over.width; strip.height = over.height;
+    const c = strip.getContext("2d"), r = devicePixelRatio || 1; c.scale(r, r);
+    const row = { ritim: h - 7, bas: h - 15, eslik: h - 26, melodi: h - 40, vokal: h - 40 };
+    for (const [tick, , , note, , lane, loud] of model.notes) {
+      c.globalAlpha = .6 + .4 * loud; c.fillStyle = lane === "ritim" ? "#c9b8a4" : PARTICLE[note];
+      c.fillRect(tick / 10 / model.duration * w, (row[lane] ?? h - 26) + (lane === "ritim" ? 0 : 8 - note / 3), 3, 4);
+    }
+  }
+  ox.clearRect(0, 0, w, h); ox.drawImage(strip, 0, 0, w, h);
+  ox.fillStyle = "#fff"; ox.fillRect(t / model.duration * w - 1, 0, 2, h);
+}
+function draw() {
+  const [w, h] = fit(world, wx); wx.fillStyle = "#5f8f3f"; wx.fillRect(0, 0, w, h);
+  const t = model ? now() : 0;
+  let zMin = -13, zMax = 13;
+  if (model) for (const n of model.notes) { if (n[2] < zMin) zMin = n[2]; if (n[2] > zMax) zMax = n[2]; }
+  const cart = !model || model.mode === "cart", stack = model && model.mode === "compact";
+  let floor = 0;
+  // On foot the lines run down the map; follow the note that is sounding.
+  let px, cx, cz = (zMin + zMax) / 2;
+  if (cart) { px = Math.max(9, Math.min(22, h / (zMax - zMin + 4))); cx = model ? cartX(t) : 0; }
+  else if (stack) {
+    const [sw, , sd] = model.size, [ax, az] = model.corner; px = Math.min(24, w / (sw + 3), h / (sd + 2)); cx = ax + sw / 2; cz = az + sd / 2;
+    floor = model.notes[Math.max(0, Math.min(lower(t * 10 + 1), model.notes.length) - 1)][7];
+  } else { px = 11; let k = lower(t * 10); const n = model.notes[Math.min(k, model.notes.length - 1)]; cx = n[1]; cz = n[2]; const p = draw.at || [cx, cz]; if (playing && Math.hypot(p[0] - cx, p[1] - cz) < 60) { cx = p[0] + (cx - p[0]) * .08; cz = p[1] + (cz - p[1]) * .08; } draw.at = [cx, cz]; }
+  const X = x => (x - cx) * px + w * (cart ? .3 : .5), Z = z => (z - cz) * px + h / 2;
+  // grass texture, fixed to the ground
+  const x0 = Math.floor(cx - w * .5 / px) - 1, x1 = Math.ceil(cx + w / px) + 1, z0 = Math.floor(cz - h / 2 / px) - 1, z1 = Math.ceil(cz + h / 2 / px) + 1;
+  for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) { const r = ((x * 73856093) ^ (z * 19349663)) >>> 0; if (r % 5 < 2) { wx.fillStyle = r % 5 ? "#57863a" : "#679846"; wx.fillRect(X(x), Z(z), px + .5, px + .5); } }
+  if (cart) {
+    const from = Math.max(X(-1), 0); wx.fillStyle = "#8b8f8d"; wx.fillRect(from, Z(0), w - from, px);
+    wx.fillStyle = "#6f4630"; for (let x = Math.max(x0, 0); x <= x1; x++) wx.fillRect(X(x) + px * .35, Z(0), px * .3, px);
+    wx.fillStyle = "#e6c34a"; wx.fillRect(from, Z(0) + px * .14, w - from, px * .13); wx.fillRect(from, Z(0) + px * .73, w - from, px * .13);
+  }
+  if (stack) { const [ax, az] = model.corner; wx.fillStyle = "#6d7371"; wx.fillRect(X(ax), Z(az), model.size[0] * px, model.size[2] * px); }
+  if (model) {
+    const live = t * 10, hid = f => stack && f !== floor;
+    wx.fillStyle = "#8f9492"; const wires = model.wires;
+    for (const [x, z, f] of wires) if (!hid(f) && x >= x0 && x <= x1 && z >= z0 && z <= z1 && !(cart && z === 0)) wx.fillRect(X(x), Z(z), px + .5, px + .5);
+    wx.fillStyle = "#8a1a12"; for (const [x, z, f] of wires) if (!hid(f) && x >= x0 && x <= x1 && z >= z0 && z <= z1 && !(cart && z === 0)) wx.fillRect(X(x) + px * .34, Z(z) + px * .34, px * .32, px * .32);
+    const glow = [];
+    for (const n of model.notes) {
+      const [tick, x, z, note, , lane, loud] = n;
+      if (hid(n[7]) || x < x0 || x > x1 || z < z0 || z > z1) continue;
+      const age = live - tick, a = X(x), b = Z(z);
+      wx.fillStyle = "#6f4630"; wx.fillRect(a, b, px, px);
+      wx.fillStyle = lane === "ritim" ? "#d8cbb8" : PARTICLE[note]; wx.globalAlpha = .4 + .6 * loud;
+      const pad = px * .22; wx.fillRect(a + pad, b + pad, px - 2 * pad, px - 2 * pad); wx.globalAlpha = 1;
+      if (age >= 0 && age < 9 && (playing || age < 1)) glow.push([a + px / 2, b + px / 2, note, lane, loud, age]);
+    }
+    for (const [a, b, note, lane, loud, age] of glow) {
+      const k = 1 - age / 9, up = still.matches ? 0 : (1 - k) * px * 1.8, s = px * (.45 + .55 * loud) * (lane === "ritim" ? .7 : 1);
+      wx.globalAlpha = k; wx.fillStyle = "#fff"; wx.fillRect(a - px / 2, b - px / 2, px, px);
+      wx.fillStyle = lane === "ritim" ? "#fff6e6" : PARTICLE[note];
+      // an eighth note, drawn in blocks like the game's particle
+      wx.fillRect(a - s * .5, b - up - s * .1, s * .55, s * .4); wx.fillRect(a - s * .08, b - up - s, s * .16, s * 1.1); wx.fillRect(a, b - up - s, s * .5, s * .24);
+      wx.globalAlpha = 1;
+    }
+  }
+  if (cart && model) {
+    const a = X(cx), b = Z(0); wx.fillStyle = "#4b5154"; wx.fillRect(a - px * .75, b - px * .15, px * 1.5, px * 1.3);
+    wx.fillStyle = "#969da0"; wx.fillRect(a - px * .75, b - px * .15, px * 1.5, px * .18); wx.fillStyle = "#c98d63"; wx.fillRect(a - px * .3, b + px * .2, px * .6, px * .6);
+  }
+  if (model) {
+    const [ow, oh] = fit(over, ox); drawOverview(ow, oh, t);
+    $("time").textContent = clock(t) + " / " + clock(model.duration);
+    over.setAttribute("aria-valuemax", Math.round(model.duration)); over.setAttribute("aria-valuenow", Math.round(t)); over.setAttribute("aria-valuetext", clock(t)); over.setAttribute("aria-label", T.play);
+  }
+  if (playing) requestAnimationFrame(draw);
+}
+function lower(tick) { let a = 0, b = model.notes.length; while (a < b) { const m = (a + b) >> 1; if (model.notes[m][0] < tick) a = m + 1; else b = m; } return a; }
+const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+const at = e => { const r = over.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * model.duration); };
+over.onpointerdown = e => { over.setPointerCapture(e.pointerId); at(e); over.onpointermove = at; };
+over.onpointerup = over.onpointercancel = () => { over.onpointermove = null; };
+over.onkeydown = e => { const d = { ArrowLeft: -5, ArrowRight: 5, PageDown: -20, PageUp: 20 }[e.key]; if (d) { e.preventDefault(); seek(now() + d); } };
+new ResizeObserver(() => { strip = null; if (!playing) draw(); }).observe($("stage"));
+
+/* ---------- creating the world ---------- */
+function message(text, good) { const r = $("result"); shownWorld = null; r.hidden = false; r.className = "note" + (good ? " good" : ""); r.textContent = text; }
+function button(label, on) { const b = el("button", "btn", label); b.onclick = on; return b; }
+function finished(name) {
+  const r = $("result"), list = el("ol"), row = el("div", "row"); r.hidden = false; r.className = "note good";
+  for (const s of set.mode === "walk" ? T.doneWalk : set.mode === "compact" ? [T.doneCart[0], T.doneFlat] : T.doneCart) list.append(el("li", "", s));
+  row.append(button(T.reveal, () => api("/api/reveal", {}))); r.replaceChildren(el("b", "", T.doneTitle(name)), list, row); shownWorld = name;
+}
+async function make(overwrite) {
+  const b = $("make"), name = $("name").value.trim(); b.disabled = true; b.textContent = T.making; $("result").hidden = true;
+  try {
+    clearTimeout(timer); await arrange(false);
+    await api("/api/world", { name, out: $("out").value.trim(), overwrite: !!overwrite, schem: $("schem").checked, nbs: $("nbs").checked });
+    finished(name);
+  } catch (e) {
+    message(explain(e));
+    if (e.code === "exists") {
+      const m = name.match(/^(.*) \((\d+)\)$/), next = m ? `${m[1]} (${+m[2] + 1})` : name + " (2)", row = el("div", "row");
+      row.append(button(T.newName(next), () => { $("name").value = next; make(false); }), button(T.replace, () => make(true)));
+      $("result").replaceChildren(el("span", "", T.existsText(name)), row);
+    }
+  }
+  b.disabled = false; b.textContent = T.make; $("result").scrollIntoView({ block: "nearest" });
+}
+$("make").onclick = () => make(false);
+$("folder").onclick = async () => { const r = await api("/api/folder", { start: $("out").value }); if (r.folder) $("out").value = r.folder; };
+
+/* ---------- a spot in a survival world ---------- */
+const map = $("map"), mx = map.getContext("2d"), sv = { id: null, info: null, tiles: {}, x: 0, z: 0, zoom: 2, spot: null, asked: 0, opened: false };
+const ask = extra => ({ out: $("out").value.trim(), world: sv.id, ...extra });
+async function openSurvival() {
+  $("svSize").textContent = T.svSize(model) + (Math.max(model.size[0], model.size[2]) > 48 ? " " + T.farWalk : "");
+  if (sv.opened) { drawMap(); return; }
+  sv.opened = true;
+  try {
+    const { worlds } = await api("/api/worlds", { out: $("out").value.trim() });
+    $("svWorld").replaceChildren(...worlds.map(w => { const o = new Option(`${w.name} (${w.version || "?"}${w.old ? ", " + T.tooOld : ""})`, w.id); o.disabled = w.old; return o; }));
+    const last = prefs.world, pick = worlds.find(w => w.id === last && !w.old) || worlds.find(w => !w.old);
+    if (!pick) { $("svText").textContent = T.noWorlds; return; }
+    $("svWorld").value = pick.id; await openMap(pick.id, true);
+  } catch (e) { sv.opened = false; $("svText").textContent = explain(e); }
+}
+async function openMap(id, home) {
+  if (id !== sv.id) { sv.tiles = {}; sv.spot = null; sv.id = id; keep("world", id); $("svResult").hidden = true; }
+  sv.info = await api("/api/map", ask());
+  if (home) [sv.x, sv.z] = sv.info.player || sv.info.spawn;
+  describe(); drawMap();
+}
+$("svWorld").onchange = () => openMap($("svWorld").value, true).catch(e => { $("svText").textContent = explain(e); });
+$("svRefresh").onclick = async () => {
+  const b = $("svRefresh"); b.disabled = true;
+  try { await openMap(sv.id, false); if (sv.spot) await place(); } catch (e) { $("svText").textContent = explain(e); }
+  b.disabled = false;
+};
+$("svGo").onsubmit = e => { e.preventDefault(); sv.x = +$("goX").value; sv.z = +$("goZ").value; sv.mark = [sv.x, sv.z]; sv.zoom = Math.max(sv.zoom, 3); drawMap(); };
+function tile(rx, rz, stamp) {
+  const key = rx + "," + rz, have = sv.tiles[key];
+  if (have && have.stamp === stamp) return have.shown;
+  const img = new Image(), entry = sv.tiles[key] = { stamp, shown: have ? have.shown : null }, id = sv.id;
+  img.onload = () => { if (sv.id === id) { entry.shown = img; drawMap(); } };
+  img.src = "/api/tile?" + new URLSearchParams({ k: KEY, out: $("out").value.trim(), world: id, x: rx, z: rz, v: stamp });
+  return entry.shown;
+}
+function drawMap() {
+  if ($("survival").hidden || !sv.info) return;
+  const [w, h] = fit(map, mx), k = sv.zoom, X = x => (x - sv.x) * k + w / 2, Z = z => (z - sv.z) * k + h / 2;
+  mx.fillStyle = "#2f3536"; mx.fillRect(0, 0, w, h); mx.imageSmoothingEnabled = k < 1;
+  for (const [rx, rz, stamp] of sv.info.regions) {
+    const a = X(rx * 512), b = Z(rz * 512), s = 512 * k;
+    if (a > w || b > h || a + s < 0 || b + s < 0) continue;
+    const img = tile(rx, rz, stamp); if (img) mx.drawImage(img, a, b, s, s);
+  }
+  if (k >= 3) { mx.strokeStyle = "#0003"; mx.lineWidth = 1; mx.beginPath(); for (let x = Math.floor((sv.x - w / 2 / k) / 16) * 16; X(x) < w; x += 16) { mx.moveTo(X(x), 0); mx.lineTo(X(x), h); } for (let z = Math.floor((sv.z - h / 2 / k) / 16) * 16; Z(z) < h; z += 16) { mx.moveTo(0, Z(z)); mx.lineTo(w, Z(z)); } mx.stroke(); }
+  const area = (b, line, fill) => { const a = X(b.lo[0]), c = Z(b.lo[2]), e = Math.max(6, (b.hi[0] - b.lo[0] + 1) * k), f = Math.max(6, (b.hi[2] - b.lo[2] + 1) * k); mx.fillStyle = fill; mx.fillRect(a, c, e, f); mx.lineWidth = 4; mx.strokeStyle = "#fff"; mx.strokeRect(a, c, e, f); mx.lineWidth = 2; mx.strokeStyle = line; mx.strokeRect(a, c, e, f); };
+  for (const m of sv.info.machines) area(m, "#6f4630", "#6f463066");
+  if (sv.spot) area(sv.spot, "#b0261c", "#b0261c55");
+  const dot = (p, c) => { if (!p) return; mx.fillStyle = "#fff"; mx.fillRect(X(p[0]) - 6, Z(p[1]) - 6, 12, 12); mx.fillStyle = c; mx.fillRect(X(p[0]) - 4, Z(p[1]) - 4, 8, 8); };
+  dot(sv.info.player, "#1d4f91");
+  if (sv.mark) { const a = X(sv.mark[0]), b = Z(sv.mark[1]); for (const [c, n] of [["#fff", 5], ["#22282a", 2]]) { mx.strokeStyle = c; mx.lineWidth = n; mx.beginPath(); mx.moveTo(a - 11, b); mx.lineTo(a + 11, b); mx.moveTo(a, b - 11); mx.lineTo(a, b + 11); mx.stroke(); } }
+}
+async function place(change) {
+  if (!model || model.mode !== "compact" || !sv.id || !(change || sv.spot)) return;
+  const at = change || { x: sv.spot.lo[0], y: sv.spot.lo[1], z: sv.spot.lo[2] }, mine = ++sv.asked;
+  try { const s = await api("/api/spot", ask(at)); if (mine !== sv.asked) return; sv.spot = s; $("svResult").hidden = true; describe(); drawMap(); }
+  catch (e) { $("svText").textContent = explain(e); }
+}
+function describe() {
+  const s = sv.spot; $("svMake").disabled = !s || s.missing > 0; if (model) $("svSize").textContent = T.svSize(model) + (Math.max(model.size[0], model.size[2]) > 48 ? " " + T.farWalk : "");
+  if (!s) { $("svText").textContent = T.svPick; return; }
+  $("svX").value = s.lo[0]; $("svY").value = s.lo[1]; $("svZ").value = s.lo[2];
+  $("svText").textContent = s.missing ? T.errors.unexplored : [T.svClear(s), T.svDig(s.dig), s.liquid && T.svLiquid, s.stores.length && T.svStores].filter(Boolean).join(" ");
+}
+const typed = fit => ({ x: +$("svX").value, y: +$("svY").value, z: +$("svZ").value, fit });
+for (const id of ["svX", "svY", "svZ"]) $(id).onchange = () => { if (sv.spot || id !== "svY") place(typed()); };
+$("svGround").onclick = () => sv.spot && place(typed("ground")); $("svBelow").onclick = () => sv.spot && place(typed("below"));
+const spotAt = e => { const r = map.getBoundingClientRect(); return [Math.floor((e.clientX - r.left - r.width / 2) / sv.zoom + sv.x), Math.floor((e.clientY - r.top - r.height / 2) / sv.zoom + sv.z)]; };
+const pickAt = (x, z) => place({ x: x - (model.size[0] >> 1), y: 0, z: z - (model.size[2] >> 1), fit: "ground" });
+let grab = null;
+map.onpointerdown = e => { map.setPointerCapture(e.pointerId); grab = { x: e.clientX, y: e.clientY, sx: sv.x, sz: sv.z, moved: false }; };
+map.onpointermove = e => {
+  const [x, z] = spotAt(e); $("where").textContent = `X ${x}  Z ${z}`;
+  if (!grab) return;
+  if (Math.hypot(e.clientX - grab.x, e.clientY - grab.y) > 4) grab.moved = true;
+  if (grab.moved) { sv.x = grab.sx - (e.clientX - grab.x) / sv.zoom; sv.z = grab.sz - (e.clientY - grab.y) / sv.zoom; drawMap(); }
+};
+map.onpointerup = e => { const g = grab; grab = null; if (g && !g.moved && sv.info) pickAt(...spotAt(e)); };
+map.onpointercancel = () => { grab = null; };
+function zoom(f, e) { const p = e && spotAt(e), k = Math.max(.25, Math.min(16, sv.zoom * f)); if (p) { sv.x = p[0] + (sv.x - p[0]) * sv.zoom / k; sv.z = p[1] + (sv.z - p[1]) * sv.zoom / k; } sv.zoom = k; drawMap(); }
+map.addEventListener("wheel", e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.25 : .8, e); }, { passive: false });
+map.onkeydown = e => {
+  const step = 60 / sv.zoom, d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+  if (d) { sv.x += d[0]; sv.z += d[1]; drawMap(); } else if (e.key === "+" || e.key === "=") zoom(1.25); else if (e.key === "-") zoom(.8); else if (e.key === "Enter") pickAt(Math.floor(sv.x), Math.floor(sv.z)); else return;
+  e.preventDefault();
+};
+$("svMake").onclick = async () => {
+  const b = $("svMake"), r = $("svResult"), name = $("svWorld").selectedOptions[0].text.replace(/ \([^()]*\)$/, ""); b.disabled = true;
+  try {
+    const done = await api("/api/install", ask({ x: sv.spot.lo[0], y: sv.spot.lo[1], z: sv.spot.lo[2], lang })), list = el("ol"), row = el("div", "row");
+    for (const s of T.svDone(name, done)) list.append(el("li", "", s));
+    row.append(button(T.reveal, () => api("/api/reveal", {}))); r.className = "note good"; r.replaceChildren(el("b", "", T.svReady), list, row);
+    sv.info.machines.push(done); sv.spot = null; describe(); drawMap();
+  } catch (e) { r.className = "note"; r.textContent = explain(e); b.disabled = false; }
+  r.hidden = false; r.scrollIntoView({ block: "nearest" });
+};
+new ResizeObserver(drawMap).observe(map);
+
+/* ---------- page ---------- */
+$("pick").onclick = $("open").onclick = () => $("file").click();
+$("file").onchange = e => { openFile(e.target.files[0]); e.target.value = ""; };
+$("cancel").onclick = () => api("/api/cancel", {});
+document.querySelectorAll("[data-demo]").forEach(b => { b.onclick = () => opened(api("/api/demo", { id: b.dataset.demo })); });
+for (const [k, n] of Object.entries(LANGS)) $("lang").add(new Option(n, k, false, k === lang));
+$("lang").onchange = () => { lang = $("lang").value; T = texts(); keep("lang", lang); render(); if (sv.spot) describe(); };
+addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragging"); });
+addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dragging"); });
+addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("dragging"); if ($("working").hidden) openFile(e.dataTransfer.files[0]); });
+addEventListener("keydown", e => { if (e.code === "Space" && model && !$("controls").hidden && !/INPUT|SELECT|BUTTON|SUMMARY/.test(e.target.tagName)) { e.preventDefault(); $("play").click(); } });
+addEventListener("pagehide", () => navigator.sendBeacon("/api/bye?k=" + KEY));
+setInterval(() => api("/api/status").catch(() => {}), 30000);
+(async () => {
+  show("welcome"); render(); draw();
+  const s = await api("/api/status"); $("out").value = s.out;
+  prefs = s.prefs; if (TEXT[prefs.lang]) { lang = prefs.lang; $("lang").value = lang; T = texts(); render(); }
+  if (s.job.running) { show("working"); poll(); } else if (s.hasSong) loaded();
+})();
+</script>
+</body>
+</html>
